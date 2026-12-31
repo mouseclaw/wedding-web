@@ -149,6 +149,64 @@
   .photo-slot svg{ width: 34%; height: 34%; opacity: 0.55; }
 
   /* =========================================================
+     0. 倒數計時（頁面最上方）
+     ========================================================= */
+  .countdown{
+    padding: 22px 24px 20px;
+    text-align: center;
+    background: var(--cream-deep);
+    border-bottom: 1px solid var(--line);
+  }
+  .countdown-title{
+    font-size: 13px;
+    letter-spacing: 0.3em;
+    color: var(--ink-soft);
+    font-weight: 400;
+  }
+  .countdown-title .en{
+    font-family: var(--serif-en);
+    font-style: italic;
+    letter-spacing: 0.22em;
+    color: var(--ink-faint);
+    margin-left: 8px;
+  }
+  .countdown-cells{
+    display:flex;
+    justify-content:center;
+    align-items:flex-start;
+    gap: 6px;
+    margin-top: 14px;
+  }
+  .countdown-cell{
+    min-width: 72px;   /* 小時數可能到 3 位數，留寬一點 */
+  }
+  .countdown-cell + .countdown-cell{
+    border-left: 1px solid var(--line);
+  }
+  .countdown-num{
+    display:block;
+    font-family: var(--serif-en);
+    font-size: 32px;
+    line-height: 1;
+    font-weight: 500;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .countdown-unit{
+    display:block;
+    margin-top: 8px;
+    font-size: 11.5px;
+    letter-spacing: 0.2em;
+    color: var(--ink-faint);
+  }
+  .countdown-done{
+    margin-top: 12px;
+    font-size: 14px;
+    letter-spacing: 0.12em;
+    color: var(--gold);
+  }
+  .countdown[hidden] { display:none; }
+  /* =========================================================
      1. 封面
      ========================================================= */
   .cover{
@@ -748,6 +806,16 @@
 <audio id="bg-music" loop preload="auto">
   <source src="bgm.mp3" type="audio/mpeg">
 </audio>
+    <!-- ============ 0. 倒數計時：婚禮開始 2027/01/02 18:25（台灣時間） ============ -->
+  <div class="countdown" id="countdown" role="timer" aria-label="距離婚禮開始的倒數計時">
+    <p class="countdown-title">距離婚禮開始<span class="en">Countdown</span></p>
+    <div class="countdown-cells" id="countdownCells">
+      <div class="countdown-cell"><span class="countdown-num" id="cdHours">--</span><span class="countdown-unit">時</span></div>
+      <div class="countdown-cell"><span class="countdown-num" id="cdMinutes">--</span><span class="countdown-unit">分</span></div>
+      <div class="countdown-cell"><span class="countdown-num" id="cdSeconds">--</span><span class="countdown-unit">秒</span></div>
+    </div>
+    <p class="countdown-done" id="countdownDone" hidden>婚禮已經開始，謝謝您的祝福與參與</p>
+  </div>
   <!-- ============ 1. 封面 & 標題 ============ -->
   <section class="cover">
     <p class="eyebrow">INVITATION</p>
@@ -955,7 +1023,36 @@
   </footer>
 
 </div>
+<script>
+  // ---- 倒數計時：固定以台灣時間（UTC+8）計算，不受訪客所在時區影響 ----
+  (function(){
+    const target = new Date('2027-01-02T18:25:00+08:00').getTime();
+    const cells = document.getElementById('countdownCells');
+    const done = document.getElementById('countdownDone');
+    const title = document.querySelector('#countdown .countdown-title');
+    const ids = { h:'cdHours', m:'cdMinutes', s:'cdSeconds' };
+    const pad = n => String(n).padStart(2, '0');
+    let timer;
 
+    function tick(){
+      const diff = target - Date.now();
+      if (diff <= 0){
+        cells.hidden = true;
+        title.hidden = true;
+        done.hidden = false;
+        clearInterval(timer);
+        return;
+      }
+      const total = Math.floor(diff / 1000);
+      document.getElementById(ids.h).textContent = pad(Math.floor(total / 3600));
+      document.getElementById(ids.m).textContent = pad(Math.floor(total % 3600 / 60));
+      document.getElementById(ids.s).textContent = pad(total % 60);
+    }
+
+    tick();
+    timer = setInterval(tick, 1000);
+  })();
+</script>
 <script>
 const music = document.getElementById('bg-music');
 const musicPrompt = document.getElementById('music-prompt');
