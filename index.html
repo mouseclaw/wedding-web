@@ -783,6 +783,38 @@
   60% { transform: translateY(-4px); }
 }
 
+  .weather::before,.weather::after {
+    content:""; position:absolute; z-index:-1; top:45px; left:-45px;
+    width:130px; height:26px; border-radius:50px; background:#fff;
+    box-shadow:32px -19px 0 1px white, 4px -9px 0 white;
+    opacity:.65; filter:blur(2px);
+  }
+  .weather::after {left:auto;right:-68px;top:77px;opacity:.52}
+  @keyframes cloudDrift {to {transform:translateX(34px)}}
+  @media (prefers-reduced-motion:no-preference) {
+    .weather::before {animation:cloudDrift 14s ease-in-out infinite alternate}
+    .weather::after {animation:cloudDrift 19s ease-in-out infinite alternate-reverse}
+  }
+  .forecast-grid {letter-spacing:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:10px auto;
+    background:#fff9;border:1px solid #fff;border-radius:14px;padding:10px 0;font-size:13px;font-weight:400;color:var(--ink)}
+  .forecast-grid div+div {border-left:1px solid var(--line)}
+  .forecast-grid strong {display:block;font-size:clamp(12px,3.7vw,14px);color:#805925}
+  .forecast-grid small {display:block;font-size:12px;color:#496478}
+  .weather {
+    position:relative;isolation:isolate;overflow:hidden;
+    background:radial-gradient(circle at 86% 36px,#ffe2a7 0 21px,#ffedbe80 22px,transparent 68px),linear-gradient(#dce9ed,#faf4e9 65%,var(--cream));
+    padding: 20px 10px 16px;
+    text-align: center;
+    border-bottom: 1px solid var(--line);
+    font-size: 14px;
+    line-height: 1.8;
+  }
+  .weather-heading {display:flex;align-items:center;justify-content:center;gap:9px;letter-spacing:.18em;font-size:16px}
+  .weather svg {color:var(--gold)}
+  #weather-time {font-size:13px;color:#74684f;letter-spacing:.08em}
+  #weather-data {margin-top:7px;font-weight:600;color:#79582b}
+  #weather-tip {margin:5px auto;max-width:24em;text-wrap:balance}
+  .weather a {color:#74684f;font-size:11px;text-underline-offset:3px}
 </style>
 </head>
 <body>
@@ -816,6 +848,108 @@
     </div>
     <p class="countdown-done" id="countdownDone" hidden>婚禮已經開始，謝謝您的祝福與參與</p>
   </div>
+  <aside class="weather" aria-label="苗栗頭份婚宴天氣">
+    <div class="weather-heading">
+      <svg width="26" height="22" viewBox="0 0 32 26" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+        <path d="M5 23a4 4 0 0 1 0-8 7 7 0 0 1 13-2 5 5 0 1 1 3 10Z"/>
+        <path d="M16 10a6 6 0 1 1 11 5M22 1v2m7 1-1.5 1.5M31 11h-1M15 4l1.5 1.5"/>
+      </svg>
+      頭份天氣預報
+    </div>
+    <div id="weather-time">1 月 2 日（六） · 全天預報</div>
+    <div aria-live="polite">
+      <div id="weather-data" hidden></div>
+      <p id="weather-tip">正在查詢婚禮當天的天氣…</p>
+      <small id="weather-status" style="color:#645941;display:block"></small>
+    </div>
+    <a href="https://open-meteo.com/" target="_blank" rel="noopener">各時段最高降雨機率 · Open-Meteo</a>
+  </aside>
+  <script>
+  (() => {
+    const box = document.querySelector('.weather');
+    const data = document.getElementById('weather-data');
+    const tip = document.getElementById('weather-tip');
+    const status = document.getElementById('weather-status');
+    const key = 'toufen-2027-01-02-v1';
+    let last = {"at":1798731770732,"temps":[12.1,12.1,12.2,12.2,12.0,12.1,12.1,12.2,12.5,13.4,14.1,15.5,15.8,15.7,15.4,15.0,14.4,13.8,13.2,12.8,12.5,12.4,12.4,12.6],"rains":[5,6,8,15,24,29,25,17,10,8,8,8,6,4,2,2,2,2,1,1,0,0,0,0],"codes":[3,3,3,3,3,3,3,3,3,3,2,2,3,3,2,2,1,2,1,0,0,0,0,0],"feel":8.5};
+    function valid(item) {
+      return item && Number.isFinite(item.at) && Number.isFinite(item.feel) &&
+        [item.temps,item.rains,item.codes].every(v => Array.isArray(v) && v.length === 24 && v.every(Number.isFinite));
+    }
+    try {
+      const saved = JSON.parse(localStorage.getItem(key));
+      if (valid(saved) && saved.at > last.at && saved.at <= Date.now()) last = saved;
+    } catch { /* 私密瀏覽時仍可使用內建預報 */ }
+    function render({temps,rains,codes,feel,at}, backup) {
+        const stamp = new Date(at).toLocaleString('zh-TW', {
+          timeZone:'Asia/Taipei', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23'
+        });
+        status.textContent = (backup ? '備用預報 · ' : '') + '更新時間 ' + stamp + '（台灣時間）';
+        const range = values => {
+          const low = Math.round(Math.min(...values)), high = Math.round(Math.max(...values));
+          return (low === high ? low : low + '–' + high) + '°C';
+        };
+        function condition(c) {
+          if (!Number.isFinite(c)) return '—';
+          if (c >= 95) return '雷雨';
+          if (c >= 85 || (c >= 71 && c <= 77)) return '降雪';
+          if (c >= 80) return '陣雨';
+          if (c >= 61) return '有雨';
+          if (c >= 51) return '細雨';
+          if (c >= 45) return '有霧';
+          return ['晴朗','晴時多雲','多雲','陰天'][c] || '—';
+        }
+        const grid = document.createElement('div');
+        grid.className = 'forecast-grid';
+        ['凌晨','上午','下午','晚上'].forEach((label,n) => {
+          const h = n*6;
+          const cell = document.createElement('div');
+          const probs = rains.slice(h,h+6);
+          const chance = probs.every(Number.isFinite) ? Math.max(...probs)+'%' : '—';
+          const sky = condition(Math.max(...codes.slice(h,h+6).filter(Number.isFinite)));
+          const pad = x => String(x).padStart(2,'0');
+          cell.innerHTML = label+'<small>'+pad(h)+'–'+pad(h+6)+' 時</small>'+sky+
+            '<strong>'+range(temps.slice(h,h+6))+'</strong><small>降雨 '+chance+'</small>';
+          grid.append(cell);
+        });
+        data.replaceChildren('全天 '+range(temps)+' ｜ 18 時體感 '+Math.round(feel)+'°C',grid);
+        data.hidden = false;
+        tip.textContent = (feel < 15 ? '晚間偏冷，建議穿毛衣、搭配厚外套。' :
+          feel < 20 ? '晚間微涼，建議在禮服或襯衫外加件保暖外套。' :
+          feel < 25 ? '帶件薄外套，進出宴會廳方便穿脫。' : '天氣偏暖，建議選透氣輕薄的衣物。') +
+          (rains.some(value => value >= 30) ? '出門記得帶把傘。' : '');
+    }
+    async function refresh() {
+      if (Date.now() >= Date.parse('2027-01-03T00:00:00+08:00')) {
+        box.hidden = true;
+        return;
+      }
+      render(last, true);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 9000);
+      try {
+        const response = await fetch('https://api.open-meteo.com/v1/forecast?latitude=24.685&longitude=120.91&hourly=temperature_2m,apparent_temperature,precipitation_probability,weather_code&timezone=Asia%2FTaipei&forecast_days=7', {cache:'no-store', signal: controller.signal});
+        if (!response.ok) throw Error();
+        const {hourly} = await response.json();
+        const start = hourly.time.indexOf('2027-01-02T00:00');
+        if (start < 0 || hourly.time[start+23] !== '2027-01-02T23:00') throw Error();
+        const day = name => hourly[name].slice(start,start+24);
+        const next = {at:Date.now(), temps:day('temperature_2m'), rains:day('precipitation_probability'),
+          codes:day('weather_code'), feel:hourly.apparent_temperature[start+18]};
+        if (!valid(next)) throw Error();
+        last = next;
+        render(last, false);
+        try { localStorage.setItem(key, JSON.stringify(last)); } catch { /* 保留記憶體中的資料 */ }
+      } catch {
+        render(last, true);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    refresh();
+    setInterval(refresh, 30 * 60 * 1000);
+  })();
+  </script>
   <!-- ============ 1. 封面 & 標題 ============ -->
   <section class="cover">
     <p class="eyebrow">INVITATION</p>
